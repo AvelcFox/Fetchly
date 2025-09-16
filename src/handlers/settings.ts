@@ -2,6 +2,8 @@ import { Markup } from 'telegraf';
 import { MyContext } from '../types/context';
 
 export const settingsHandler = async (ctx: MyContext) => {
+  if (!ctx.state.user) return;
+
   const keyboard = Markup.inlineKeyboard([
     [Markup.button.callback('📢 Канал для публикации', 'settings_set_channel')],
     [Markup.button.callback('📝 Формат поста', 'settings_format_channel')],
@@ -17,10 +19,12 @@ export const settingsHandler = async (ctx: MyContext) => {
 };
 
 export const closeSettingsHandler = async (ctx: MyContext) => {
+  if (!ctx.state.user) return;
   await ctx.deleteMessage();
 };
 
 export const setChannelHandler = async (ctx: MyContext) => {
+  if (!ctx.state.user) return;
   await ctx.answerCbQuery(); // Acknowledge the button press
   await ctx.reply(
     'Пожалуйста, перешлите мне любой пост из вашего канала, чтобы я мог его запомнить. ' +

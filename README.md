@@ -72,6 +72,23 @@ The bot is built with TypeScript, Node.js, Telegraf, and Prisma.
     npm start
     ```
 
+## Troubleshooting
+
+When running `npx prisma migrate dev`, you might encounter connection errors:
+
+-   **`Error: P1001: Can't reach database server at ...`**
+    This usually means your computer cannot connect to the Supabase server.
+    -   Ensure you have a stable internet connection.
+    -   Supabase may "pause" inactive projects. Go to your Supabase dashboard and make sure your project is active.
+    -   Some corporate or public networks may block the PostgreSQL port (5432). Try a different network.
+
+-   **`Error: P1000: Authentication failed against database server...`**
+    This error is almost always caused by an incorrect password in your `DATABASE_URL`.
+    -   Go to your Supabase project's **Settings > Database**.
+    -   Under **Connection string**, copy the URI again.
+    -   **Carefully replace** `[YOUR-PASSWORD]` in the string with your actual database password.
+    -   Make sure there are no extra characters or spaces in the `DATABASE_URL` in your `.env` file.
+
 ## Bot Commands
 
 -   `/start` - Displays a welcome message.

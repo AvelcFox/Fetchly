@@ -4,7 +4,6 @@ import { MyContext } from './types/context';
 import { getOrCreateUser } from './services/db';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
 import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
-import { message } from 'telegraf/filters';
 import { updatePublishSettings } from './services/db';
 import { ProfileType } from '@prisma/client';
 
@@ -12,14 +11,10 @@ const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 
 // Middleware to attach user data to context for almost every update.
 bot.use(async (ctx, next) => {
-  // We don't want to process channel posts as user updates.
   if (ctx.from) {
     const user = await getOrCreateUser(ctx.from);
     ctx.state.user = user;
-    return next();
   }
-  // If there's no `from`, we can't identify the user.
-  // We will let it pass for now, but most handlers will probably ignore it.
   return next();
 });
 
@@ -28,25 +23,28 @@ console.log('Bot instance created. Launching...');
 // Register handlers
 bot.command('start', startHandler);
 bot.command('mode', modeHandler);
+bot.command('settings', settingsHandler);
 
-// Listen for any message that contains a URL
-bot.on(message('url'), linkHandler);
+// Listen for any message that contains text (and might have a URL)
+bot.on('text', linkHandler);
 
 // Handle inline queries
 bot.on('inline_query', inlineQueryHandler);
-
-bot.command('settings', settingsHandler);
 
 // Register action handlers for settings menu
 bot.action('settings_close', closeSettingsHandler);
 bot.action('settings_set_channel', setChannelHandler);
 
 // Handler for when user forwards a message from a channel to set it as destination
-bot.on(message('forward_from_chat'), async (ctx) => {
+bot.on('message', async (ctx) => {
+  if (!ctx.state.user || !('forward_from_chat' in ctx.message)) {
+    return;
+  }
+
   const chat = ctx.message.forward_from_chat;
   if (chat.type === 'channel') {
     const userId = ctx.state.user.id;
-    const channelId = chat.id.toString(); // Ensure it's a string
+    const channelId = chat.id.toString();
 
     try {
       await updatePublishSettings(userId, ProfileType.CHANNEL, {

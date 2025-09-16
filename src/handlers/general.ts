@@ -9,6 +9,7 @@ import { translateText } from '../services/translator';
 import { InputMediaPhoto, InputMediaVideo } from 'telegraf/types';
 
 export const startHandler = async (ctx: MyContext) => {
+  if (!ctx.state.user) return;
   const user = ctx.state.user;
   const welcomeMessage =
     `Привет, <b>${user.firstName}</b>!\n\n` +
@@ -21,6 +22,7 @@ export const startHandler = async (ctx: MyContext) => {
 };
 
 export const modeHandler = async (ctx: MyContext) => {
+  if (!ctx.state.user) return;
   const user = ctx.state.user;
   const newMode = user.currentMode === OperatingMode.CHANNEL ? OperatingMode.REPLY : OperatingMode.CHANNEL;
   await updateUserMode(user.id, newMode);
@@ -34,7 +36,7 @@ export const modeHandler = async (ctx: MyContext) => {
 };
 
 export const linkHandler = async (ctx: MyContext) => {
-  if (!ctx.has(message('text'))) return;
+  if (!ctx.has(message('text')) || !ctx.state.user) return;
   const urlEntity = ctx.message.entities?.find(e => e.type === 'url');
   if (!urlEntity) return;
   const url = ctx.message.text.substring(urlEntity.offset, urlEntity.offset + urlEntity.length);
@@ -62,35 +64,27 @@ export const linkHandler = async (ctx: MyContext) => {
       return ctx.reply('Не удалось скачать контент из этой ссылки.');
     }
 
-    // Step 1: Translate text if needed
     const textToProcess = publishSettings.translateToRussian ? await translateText(content.text) : content.text;
-
-    // Step 2: Generate hashtags
     const hashtags = await getHashtags(textToProcess);
 
-    // Step 3: Build the caption
     let caption = '';
     if (publishSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
       caption += textToProcess;
     }
-    // TODO: Add author and source link settings
     caption += '\n\n' + hashtags.join(' ');
 
-    // Step 4: Send the post
     try {
       let sentMessage;
       if (content.media.length > 1) {
-        // Handle media group
         const mediaGroup: (InputMediaPhoto | InputMediaVideo)[] = content.media.map((m, i) => ({
           type: m.type,
           media: m.url,
-          caption: i === 0 ? caption.trim() : undefined, // Caption only on first item
+          caption: i === 0 ? caption.trim() : undefined,
           parse_mode: 'HTML',
         }));
         const sentMessages = await ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, mediaGroup);
         sentMessage = sentMessages[0];
       } else {
-        // Handle single media
         const mediaItem = content.media[0];
         if (mediaItem.type === 'photo') {
           sentMessage = await ctx.telegram.sendPhoto(publishSettings.destinationChannelId, mediaItem.url, { caption: caption.trim(), parse_mode: 'HTML' });
@@ -100,7 +94,6 @@ export const linkHandler = async (ctx: MyContext) => {
       }
       await ctx.reply('✅ Пост успешно опубликован в вашем канале.');
 
-      // Step 5: Handle uncompressed comments
       if (publishSettings.postUncompressedInComments) {
         await ctx.reply('Отправляю несжатые версии в комментарии...');
         for (const mediaItem of content.media) {
@@ -120,11 +113,18 @@ export const linkHandler = async (ctx: MyContext) => {
 export const inlineQueryHandler = async (ctx: MyContext) => {
   const query = ctx.inlineQuery?.query;
   if (!query) return ctx.answerInlineQuery([]);
+
+  if (!ctx.state.user) {
+    // This can happen if the middleware hasn't run for an inline query from a user who hasn't interacted with the bot before.
+    // We can't get their settings, so we can't proceed.
+    return ctx.answerInlineQuery([]);
+  }
+
   const userId = ctx.from.id;
   const subscribed = await isSubscriptionActive(userId);
   if (!subscribed) {
     return ctx.answerInlineQuery([], {
-      button: { text: 'Подписка не активна', url: 'https://telegraf.js.org' }, // TODO: Add real subscription link
+      button: { text: 'Подписка не активна', url: 'https://telegraf.js.org' },
     });
   }
 
@@ -148,11 +148,10 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
     const id = `${Date.now()}-${index}`;
     if (mediaItem.type === 'photo') {
       return {
-        type: 'photo', id, photo_url: mediaItem.url, thumbnail_url: mediaItem.url,
+        type: 'photo' as const, id, photo_url: mediaItem.url, thumbnail_url: mediaItem.url,
         caption: caption.trim(), parse_mode: 'HTML' as const,
       };
     }
-    // TODO: Add video support
     return null;
   }).filter(Boolean);
 

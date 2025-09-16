@@ -8,6 +8,6 @@ export interface MyContext extends TelegrafContext {
   // `state` is a Telegraf-provided property for middleware to share data.
   // We are typing it to include our user object.
   state: {
-    user: FullUser;
+    user?: FullUser;
   };
 }
