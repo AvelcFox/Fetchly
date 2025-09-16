@@ -47,7 +47,7 @@ The bot is built with TypeScript, Node.js, Telegraf, and Prisma.
     Open the `.env` file and fill in the required values:
     - `TELEGRAM_BOT_TOKEN`: Your Telegram bot token from BotFather.
     - `GEMINI_API_KEY`: Your API key for the Google Gemini API.
-    - `DATABASE_URL`: Your full PostgreSQL connection string from Supabase.
+    - `DATABASE_URL`: Your full PostgreSQL connection string from Supabase. **Important:** Make sure the URL ends with `?sslmode=require` for a successful connection.
 
 6.  **Run the database migration:**
     This command will connect to your Supabase database, set up the schema, and generate the Prisma client.
