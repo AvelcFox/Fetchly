@@ -76,4 +76,29 @@ export const updateUserMode = async (userId: number, newMode: OperatingMode): Pr
   return updatedUser as FullUser;
 };
 
+import { Prisma } from '@prisma/client';
+
 // We will add more functions here later to update settings.
+
+/**
+ * Updates the publish settings for a specific user and profile type.
+ * @param userId The user's Telegram ID.
+ * @param profileType The profile to update ('CHANNEL' or 'INLINE').
+ * @param data The partial data to update.
+ */
+export const updatePublishSettings = async (
+  userId: number,
+  profileType: ProfileType,
+  data: Prisma.PublishSettingsUpdateInput,
+) => {
+  await prisma.publishSettings.update({
+    where: {
+      user_id_profileType: {
+        userId,
+        profileType,
+      },
+    },
+    data,
+  });
+  console.log(`[DBService] Updated publish settings for user ${userId}, profile ${profileType}`);
+};

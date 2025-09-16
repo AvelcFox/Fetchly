@@ -1,30 +1,56 @@
+import YTDlpWrap from 'yt-dlp-wrap';
+import path from 'path';
+
 export interface PostContent {
   text: string | null;
   media: { type: 'photo' | 'video'; url: string }[];
 }
 
+// Get the path to the yt-dlp binary downloaded by our script
+const ytDlpPath = path.resolve(__dirname, '..', '..', 'bin', 'yt-dlp');
+const ytDlpWrap = new YTDlpWrap(ytDlpPath);
+
 /**
- * Downloads content from a given social media URL.
+ * Downloads content from a given social media URL using yt-dlp.
  * @param url The URL of the post.
  * @returns A PostContent object or null if download fails.
  */
 export const downloadContent = async (url: string): Promise<PostContent | null> => {
-  console.log(`[DownloaderService] Downloading content from: ${url}`);
+  try {
+    console.log(`[DownloaderService] Fetching metadata from: ${url}`);
+    const metadata = await ytDlpWrap.getVideoInfo(url);
 
-  // This is a placeholder/stub.
-  // In a real implementation, we would use a library like a yt-dlp wrapper
-  // to fetch the content from the given URL.
+    const media: { type: 'photo' | 'video'; url: string }[] = [];
 
-  // Simulate a successful download for a known URL for testing
-  if (url.includes('twitter.com') || url.includes('reddit.com') || url.includes('x.com')) {
+    // yt-dlp uses 'entries' for posts with multiple media (galleries)
+    if (metadata.entries && Array.isArray(metadata.entries)) {
+      for (const entry of metadata.entries) {
+        media.push({
+          type: entry.duration ? 'video' : 'photo',
+          url: entry.url,
+        });
+      }
+    } else if (metadata.url) {
+      // Handle single media posts
+      media.push({
+        type: metadata.duration ? 'video' : 'photo',
+        url: metadata.url,
+      });
+    }
+
+    if (media.length === 0) {
+      console.warn(`[DownloaderService] No media found for URL: ${url}`);
+      return null;
+    }
+
+    // Use description, fallback to title for the post text
     return {
-      text: 'Это пример текста из скачаемого поста. This is sample text from a downloaded post.',
-      media: [
-        { type: 'photo', url: 'https://via.placeholder.com/300.png/09f/fff' },
-      ],
+      text: metadata.description || metadata.title || null,
+      media,
     };
-  }
 
-  console.warn(`[DownloaderService] URL not supported: ${url}`);
-  return null;
+  } catch (error) {
+    console.error(`[DownloaderService] Failed to download content from ${url}:`, error);
+    return null;
+  }
 };

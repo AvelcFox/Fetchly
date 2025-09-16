@@ -5,11 +5,11 @@ import { message } from 'telegraf/filters';
 import { downloadContent } from '../services/downloader';
 import { isSubscriptionActive } from '../services/subscription';
 import { getHashtags } from '../services/gemini';
+import { translateText } from '../services/translator';
+import { InputMediaPhoto, InputMediaVideo } from 'telegraf/types';
 
 export const startHandler = async (ctx: MyContext) => {
-  // The user object is now guaranteed to be in ctx.state by our middleware
   const user = ctx.state.user;
-
   const welcomeMessage =
     `Привет, <b>${user.firstName}</b>!\n\n` +
     'Я бот для сбора и обработки постов из социальных сетей.\n\n' +
@@ -17,105 +17,109 @@ export const startHandler = async (ctx: MyContext) => {
     'в соответствии с вашими настройками.\n\n' +
     'Используйте /settings, чтобы настроить меня, и /mode, чтобы ' +
     'изменить режим работы.';
-
   await ctx.replyWithHTML(welcomeMessage);
 };
 
 export const modeHandler = async (ctx: MyContext) => {
   const user = ctx.state.user;
-  const currentMode = user.currentMode;
-
-  const newMode = currentMode === OperatingMode.CHANNEL ? OperatingMode.REPLY : OperatingMode.CHANNEL;
-
+  const newMode = user.currentMode === OperatingMode.CHANNEL ? OperatingMode.REPLY : OperatingMode.CHANNEL;
   await updateUserMode(user.id, newMode);
-
   const modeDescription =
     newMode === OperatingMode.CHANNEL
       ? 'Публикация в канал: бот будет создавать посты в вашем канале.'
       : 'Ответ в чат: бот будет присылать медиа прямо сюда.';
-
   await ctx.reply(`✅ Режим изменен.\n\nТекущий режим: <b>${modeDescription}</b>`, {
     parse_mode: 'HTML',
   });
 };
 
 export const linkHandler = async (ctx: MyContext) => {
-  // This handler is triggered for messages with URLs.
-  // We need to extract the URL from the message text or entities.
   if (!ctx.has(message('text'))) return;
-
   const urlEntity = ctx.message.entities?.find(e => e.type === 'url');
   if (!urlEntity) return;
-
   const url = ctx.message.text.substring(urlEntity.offset, urlEntity.offset + urlEntity.length);
-
   const user = ctx.state.user;
-
   await ctx.reply('Получил ссылку, начинаю обработку...');
 
-  // --- Handle based on current mode ---
   if (user.currentMode === OperatingMode.REPLY) {
     const content = await downloadContent(url);
     if (!content || content.media.length === 0) {
       return ctx.reply('Не удалось скачать медиа из этой ссылки.');
     }
-
     await ctx.reply('Вот медиа из поста:');
     for (const mediaItem of content.media) {
-      if (mediaItem.type === 'photo') {
-        await ctx.replyWithPhoto(mediaItem.url);
-      } else if (mediaItem.type === 'video') {
-        await ctx.replyWithVideo(mediaItem.url);
-      }
+      if (mediaItem.type === 'photo') await ctx.replyWithPhoto(mediaItem.url);
+      else if (mediaItem.type === 'video') await ctx.replyWithVideo(mediaItem.url);
     }
   } else {
     // --- Handle CHANNEL mode ---
-    const { getHashtags } = await import('../services/gemini');
     const publishSettings = user.publishSettings.find(p => p.profileType === 'CHANNEL');
-
     if (!publishSettings || !publishSettings.destinationChannelId) {
       return ctx.reply('Канал для публикации не настроен. Пожалуйста, используйте /settings, чтобы указать его.');
     }
-
     const content = await downloadContent(url);
-    if (!content) {
+    if (!content || content.media.length === 0) {
       return ctx.reply('Не удалось скачать контент из этой ссылки.');
     }
 
-    // For now, let's just handle a single photo
-    if (content.media.length === 0 || content.media[0].type !== 'photo') {
-        return ctx.reply('На данный момент поддерживается только обработка постов с одним фото.');
-    }
+    // Step 1: Translate text if needed
+    const textToProcess = publishSettings.translateToRussian ? await translateText(content.text) : content.text;
 
-    const hashtags = await getHashtags(content.text);
+    // Step 2: Generate hashtags
+    const hashtags = await getHashtags(textToProcess);
 
+    // Step 3: Build the caption
     let caption = '';
-    if (publishSettings.outputFormat !== 'MEDIA_ONLY' && content.text) {
-        caption += content.text;
+    if (publishSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
+      caption += textToProcess;
     }
+    // TODO: Add author and source link settings
     caption += '\n\n' + hashtags.join(' ');
 
+    // Step 4: Send the post
     try {
-        await ctx.telegram.sendPhoto(
-            publishSettings.destinationChannelId,
-            content.media[0].url,
-            { caption: caption.trim(), parse_mode: 'HTML' }
-        );
-        await ctx.reply('✅ Пост успешно опубликован в вашем канале.');
+      let sentMessage;
+      if (content.media.length > 1) {
+        // Handle media group
+        const mediaGroup: (InputMediaPhoto | InputMediaVideo)[] = content.media.map((m, i) => ({
+          type: m.type,
+          media: m.url,
+          caption: i === 0 ? caption.trim() : undefined, // Caption only on first item
+          parse_mode: 'HTML',
+        }));
+        const sentMessages = await ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, mediaGroup);
+        sentMessage = sentMessages[0];
+      } else {
+        // Handle single media
+        const mediaItem = content.media[0];
+        if (mediaItem.type === 'photo') {
+          sentMessage = await ctx.telegram.sendPhoto(publishSettings.destinationChannelId, mediaItem.url, { caption: caption.trim(), parse_mode: 'HTML' });
+        } else {
+          sentMessage = await ctx.telegram.sendVideo(publishSettings.destinationChannelId, mediaItem.url, { caption: caption.trim(), parse_mode: 'HTML' });
+        }
+      }
+      await ctx.reply('✅ Пост успешно опубликован в вашем канале.');
+
+      // Step 5: Handle uncompressed comments
+      if (publishSettings.postUncompressedInComments) {
+        await ctx.reply('Отправляю несжатые версии в комментарии...');
+        for (const mediaItem of content.media) {
+          await ctx.telegram.sendDocument(publishSettings.destinationChannelId, mediaItem.url, {
+            reply_to_message_id: sentMessage.message_id,
+          });
+        }
+        await ctx.reply('✅ Несжатые версии отправлены.');
+      }
     } catch (error) {
-        console.error('[LinkHandler] Error posting to channel:', error);
-        await ctx.reply('❌ Произошла ошибка при публикации в канал. Убедитесь, что бот добавлен в канал как администратор с правами на отправку сообщений.');
+      console.error('[LinkHandler] Error posting to channel:', error);
+      await ctx.reply('❌ Произошла ошибка при публикации в канал. Убедитесь, что бот добавлен в канал как администратор с правами на отправку сообщений.');
     }
   }
 };
 
 export const inlineQueryHandler = async (ctx: MyContext) => {
   const query = ctx.inlineQuery?.query;
-  if (!query) {
-    // If query is empty, do nothing
-    return ctx.answerInlineQuery([]);
-  }
-
+  if (!query) return ctx.answerInlineQuery([]);
   const userId = ctx.from.id;
   const subscribed = await isSubscriptionActive(userId);
   if (!subscribed) {
@@ -124,25 +128,19 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
     });
   }
 
-  // Assume the query is a URL
   const url = query;
   const content = await downloadContent(url);
-  if (!content || content.media.length === 0) {
-    return ctx.answerInlineQuery([]);
-  }
+  if (!content || content.media.length === 0) return ctx.answerInlineQuery([]);
 
-  // Get user's inline settings
-  const user = ctx.state.user; // Middleware should have run
+  const user = ctx.state.user;
   const inlineSettings = user.publishSettings.find(p => p.profileType === ProfileType.INLINE);
-  if (!inlineSettings) {
-    // This should not happen if getOrCreateUser works correctly
-    return ctx.answerInlineQuery([]);
-  }
+  if (!inlineSettings) return ctx.answerInlineQuery([]);
 
-  const hashtags = await getHashtags(content.text);
+  const textToProcess = inlineSettings.translateToRussian ? await translateText(content.text) : content.text;
+  const hashtags = await getHashtags(textToProcess);
   let caption = '';
-  if (inlineSettings.outputFormat !== 'MEDIA_ONLY' && content.text) {
-      caption += content.text;
+  if (inlineSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
+    caption += textToProcess;
   }
   caption += '\n\n' + hashtags.join(' ');
 
@@ -150,12 +148,8 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
     const id = `${Date.now()}-${index}`;
     if (mediaItem.type === 'photo') {
       return {
-        type: 'photo',
-        id,
-        photo_url: mediaItem.url,
-        thumbnail_url: mediaItem.url,
-        caption: caption.trim(),
-        parse_mode: 'HTML' as const,
+        type: 'photo', id, photo_url: mediaItem.url, thumbnail_url: mediaItem.url,
+        caption: caption.trim(), parse_mode: 'HTML' as const,
       };
     }
     // TODO: Add video support

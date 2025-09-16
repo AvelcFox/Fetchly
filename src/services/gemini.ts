@@ -3,7 +3,7 @@ import { config } from '../config';
 
 // Initialize the Google Generative AI client
 const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+export const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
 /**
  * Generates relevant hashtags for a given text using the Gemini API.

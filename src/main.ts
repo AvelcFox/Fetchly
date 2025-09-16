@@ -3,7 +3,10 @@ import { config } from './config';
 import { MyContext } from './types/context';
 import { getOrCreateUser } from './services/db';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
+import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
 import { message } from 'telegraf/filters';
+import { updatePublishSettings } from './services/db';
+import { ProfileType } from '@prisma/client';
 
 const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 
@@ -31,6 +34,31 @@ bot.on(message('url'), linkHandler);
 
 // Handle inline queries
 bot.on('inline_query', inlineQueryHandler);
+
+bot.command('settings', settingsHandler);
+
+// Register action handlers for settings menu
+bot.action('settings_close', closeSettingsHandler);
+bot.action('settings_set_channel', setChannelHandler);
+
+// Handler for when user forwards a message from a channel to set it as destination
+bot.on(message('forward_from_chat'), async (ctx) => {
+  const chat = ctx.message.forward_from_chat;
+  if (chat.type === 'channel') {
+    const userId = ctx.state.user.id;
+    const channelId = chat.id.toString(); // Ensure it's a string
+
+    try {
+      await updatePublishSettings(userId, ProfileType.CHANNEL, {
+        destinationChannelId: channelId,
+      });
+      await ctx.reply(`✅ Отлично! Канал "${chat.title}" (${channelId}) успешно сохранен как ваш канал для публикации.`);
+    } catch (error) {
+      console.error(`[ForwardHandler] Error updating channel for user ${userId}:`, error);
+      await ctx.reply('❌ Произошла ошибка при сохранении канала.');
+    }
+  }
+});
 
 bot.launch(() => {
   console.log('Bot started successfully');
