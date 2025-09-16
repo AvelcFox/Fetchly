@@ -1,0 +1,18 @@
+/**
+ * Checks if a user has an active subscription.
+ *
+ * This is a mock implementation that always returns true.
+ * In a real application, this would call an external API.
+ * @param userId The Telegram user ID.
+ * @returns A promise that resolves to true if the subscription is active, false otherwise.
+ */
+export const isSubscriptionActive = async (userId: number): Promise<boolean> => {
+  console.log(`[SubscriptionService] Checking subscription for user ${userId}...`);
+
+  // For now, all users are considered subscribed.
+  // TODO: Replace with a real API call to the subscription service.
+  await new Promise(resolve => setTimeout(resolve, 50)); // Simulate tiny network latency
+
+  console.log(`[SubscriptionService] User ${userId} has an active subscription (mocked).`);
+  return true;
+};

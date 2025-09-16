@@ -1,0 +1,63 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              Int      @id // Telegram User ID
+  username        String?
+  firstName       String
+  isSubscribed    Boolean  @default(true)
+  currentMode     OperatingMode @default(CHANNEL)
+
+  publishSettings PublishSettings[]
+  replySettings   ReplySettings?
+}
+
+model PublishSettings {
+  id                            Int      @id @default(autoincrement())
+  userId                        Int
+  profileType                   ProfileType
+
+  destinationChannelId          String?
+  outputFormat                  OutputFormat @default(FULL)
+  includeAuthor                 Boolean @default(true)
+  includeSourceLink             Boolean @default(true)
+  translateToRussian            Boolean @default(false)
+  postUncompressedInComments    Boolean @default(false)
+
+  user                          User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, profileType])
+}
+
+model ReplySettings {
+  id              Int      @id @default(autoincrement())
+  userId          Int      @unique
+  isCompressed    Boolean  @default(true)
+
+  user            User     @relation(fields: [userId], references: [id])
+}
+
+enum OperatingMode {
+  CHANNEL
+  REPLY
+}
+
+enum ProfileType {
+  CHANNEL
+  INLINE
+}
+
+enum OutputFormat {
+  FULL
+  TEXT_ONLY
+  MEDIA_ONLY
+}
