@@ -1,17 +1,19 @@
 import { Telegraf } from 'telegraf';
 import { config } from './config';
 import { MyContext } from './types/context';
-import { dataService } from './services/data';
+import { getOrCreateUser } from './services/db';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
 import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
+import { updatePublishSettings } from './services/db';
 import { ProfileType } from '@prisma/client';
+import { message } from 'telegraf/filters';
 
 const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 
 // Middleware to attach user data to context for almost every update.
 bot.use(async (ctx, next) => {
   if (ctx.from) {
-    const user = await dataService.getOrCreateUser(ctx.from);
+    const user = await getOrCreateUser(ctx.from);
     ctx.state.user = user;
   }
   return next();
@@ -35,10 +37,8 @@ bot.action('settings_close', closeSettingsHandler);
 bot.action('settings_set_channel', setChannelHandler);
 
 // Handler for when user forwards a message from a channel to set it as destination
-bot.on('message', async (ctx) => {
-  if (!ctx.state.user || !('forward_from_chat' in ctx.message)) {
-    return;
-  }
+bot.on(message('forward_from_chat'), async (ctx) => {
+  if (!ctx.state.user) return;
 
   const chat = ctx.message.forward_from_chat;
   if (chat.type === 'channel') {

@@ -24,13 +24,13 @@
   "devDependencies": {
     "@types/node": "^24.5.0",
     "nodemon": "^3.1.10",
-    "prisma": "^6.16.1",
+    "prisma": "^6.16.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.2"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@prisma/client": "^6.16.1",
+    "@prisma/client": "^6.16.2",
     "dotenv": "^17.2.2",
     "telegraf": "^4.16.3",
     "yt-dlp-wrap": "^2.3.12",
