@@ -1,6 +1,6 @@
 import { MyContext } from '../types/context';
 import { dataService } from '../services/data';
-import { OperatingMode, ProfileType } from '@prisma/client';
+import { OperatingMode, ProfileType, PublishSettings } from '@prisma/client';
 import { message } from 'telegraf/filters';
 import { downloadContent } from '../services/downloader';
 import { isSubscriptionActive } from '../services/subscription';
@@ -55,7 +55,7 @@ export const linkHandler = async (ctx: MyContext) => {
     }
   } else {
     // --- Handle CHANNEL mode ---
-    const publishSettings = user.publishSettings.find(p => p.profileType === 'CHANNEL');
+    const publishSettings = user.publishSettings.find((p: PublishSettings) => p.profileType === 'CHANNEL');
     if (!publishSettings || !publishSettings.destinationChannelId) {
       return ctx.reply('Канал для публикации не настроен. Пожалуйста, используйте /settings, чтобы указать его.');
     }
@@ -98,7 +98,7 @@ export const linkHandler = async (ctx: MyContext) => {
         await ctx.reply('Отправляю несжатые версии в комментарии...');
         for (const mediaItem of content.media) {
           await ctx.telegram.sendDocument(publishSettings.destinationChannelId, mediaItem.url, {
-            reply_to_message_id: sentMessage.message_id,
+            reply_parameters: { message_id: sentMessage.message_id },
           });
         }
         await ctx.reply('✅ Несжатые версии отправлены.');
@@ -114,17 +114,19 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
   const query = ctx.inlineQuery?.query;
   if (!query) return ctx.answerInlineQuery([]);
 
+  if (!ctx.from) return ctx.answerInlineQuery([]);
+  const userId = ctx.from.id;
+
   if (!ctx.state.user) {
     // This can happen if the middleware hasn't run for an inline query from a user who hasn't interacted with the bot before.
     // We can't get their settings, so we can't proceed.
     return ctx.answerInlineQuery([]);
   }
 
-  const userId = ctx.from.id;
   const subscribed = await isSubscriptionActive(userId);
   if (!subscribed) {
     return ctx.answerInlineQuery([], {
-      button: { text: 'Подписка не активна', url: 'https://telegraf.js.org' },
+      button: { text: 'Подписка не активна', web_app: { url: 'https://telegraf.js.org' } },
     });
   }
 
@@ -133,7 +135,7 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
   if (!content || content.media.length === 0) return ctx.answerInlineQuery([]);
 
   const user = ctx.state.user;
-  const inlineSettings = user.publishSettings.find(p => p.profileType === ProfileType.INLINE);
+  const inlineSettings = user.publishSettings.find((p: PublishSettings) => p.profileType === ProfileType.INLINE);
   if (!inlineSettings) return ctx.answerInlineQuery([]);
 
   const textToProcess = inlineSettings.translateToRussian ? await translateText(content.text) : content.text;
