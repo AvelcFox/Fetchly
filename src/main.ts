@@ -1,10 +1,9 @@
 import { Telegraf } from 'telegraf';
 import { config } from './config';
 import { MyContext } from './types/context';
-import { getOrCreateUser } from './services/db';
+import { dataService } from './services/data';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
 import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
-import { updatePublishSettings } from './services/db';
 import { ProfileType } from '@prisma/client';
 
 const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
@@ -12,7 +11,7 @@ const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 // Middleware to attach user data to context for almost every update.
 bot.use(async (ctx, next) => {
   if (ctx.from) {
-    const user = await getOrCreateUser(ctx.from);
+    const user = await dataService.getOrCreateUser(ctx.from);
     ctx.state.user = user;
   }
   return next();
@@ -47,7 +46,7 @@ bot.on('message', async (ctx) => {
     const channelId = chat.id.toString();
 
     try {
-      await updatePublishSettings(userId, ProfileType.CHANNEL, {
+      await dataService.updatePublishSettings(userId, ProfileType.CHANNEL, {
         destinationChannelId: channelId,
       });
       await ctx.reply(`✅ Отлично! Канал "${chat.title}" (${channelId}) успешно сохранен как ваш канал для публикации.`);

@@ -1,5 +1,5 @@
 import { MyContext } from '../types/context';
-import { updateUserMode } from '../services/db';
+import { dataService } from '../services/data';
 import { OperatingMode, ProfileType } from '@prisma/client';
 import { message } from 'telegraf/filters';
 import { downloadContent } from '../services/downloader';
@@ -25,7 +25,7 @@ export const modeHandler = async (ctx: MyContext) => {
   if (!ctx.state.user) return;
   const user = ctx.state.user;
   const newMode = user.currentMode === OperatingMode.CHANNEL ? OperatingMode.REPLY : OperatingMode.CHANNEL;
-  await updateUserMode(user.id, newMode);
+  await dataService.updateUserMode(user.id, newMode);
   const modeDescription =
     newMode === OperatingMode.CHANNEL
       ? 'Публикация в канал: бот будет создавать посты в вашем канале.'
