@@ -8,6 +8,7 @@ const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().min(1, { message: 'Telegram bot token is required' }),
   GEMINI_API_KEY: z.string().min(1, { message: 'Gemini API key is required' }),
   DATABASE_URL: z.string().min(1, { message: 'Database URL is required' }),
+  DATA_SOURCE: z.enum(['prisma', 'json']).optional().default('prisma'),
 });
 
 // We use safeParse to handle potential errors gracefully

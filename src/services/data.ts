@@ -53,12 +53,13 @@ class JsonDataService implements IDataService {
     try {
       const fileContent = await fs.readFile(JSON_DB_PATH, 'utf-8');
       this.data = JSON.parse(fileContent);
-    } catch (error) {
+    } catch (e) {
+      const error = e as { code?: string };
       if (error.code === 'ENOENT') {
         this.data = { users: [] };
         console.log('[JsonDataService] users.json not found. A new one will be created.');
       } else {
-        throw error;
+        throw e;
       }
     }
   }
@@ -149,7 +150,7 @@ class PrismaDataService implements IDataService {
 
   async updatePublishSettings(userId: number, profileType: ProfileType, data: Prisma.PublishSettingsUpdateInput): Promise<void> {
     await prisma.publishSettings.update({
-      where: { user_id_profileType: { userId, profileType } },
+      where: { userId_profileType: { userId, profileType } },
       data,
     });
     console.log(`[PrismaDataService] Updated publish settings for user ${userId}, profile ${profileType}`);
