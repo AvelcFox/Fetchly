@@ -3,9 +3,8 @@ import { config } from './config';
 import { MyContext } from './types/context';
 import { dataService } from './services/data';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
-import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
+import { settingsHandler, closeSettingsHandler } from './handlers/settings';
 import { ProfileType } from '@prisma/client';
-import { ForwardedMessage } from 'telegraf/types';
 
 const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 
@@ -33,29 +32,45 @@ bot.on('inline_query', inlineQueryHandler);
 
 // Register action handlers for settings menu
 bot.action('settings_close', closeSettingsHandler);
-bot.action('settings_set_channel', setChannelHandler);
 
-// Handler for when user forwards a message from a channel to set it as destination
-bot.on('message', async (ctx) => {
-  if (ctx.state.user && 'forward_from_chat' in ctx.message) {
-    const message = ctx.message as ForwardedMessage;
-    const chat = message.forward_from_chat;
-    if (chat.type === 'channel') {
-      const userId = ctx.state.user.id;
-      const channelId = chat.id.toString();
+// Handler for when the bot's chat member status changes (e.g., added to a channel)
+bot.on('my_chat_member', async (ctx) => {
+  const { chat, from, new_chat_member } = ctx.myChatMember;
 
+  // Check if the bot was added to a channel as an administrator
+  if (chat.type === 'channel' && ['administrator', 'member'].includes(new_chat_member.status)) {
+    const userId = from.id;
+    const channelId = chat.id.toString();
+    const channelTitle = chat.title;
+
+    try {
+      // Ensure the user who added the bot exists in our system
+      await dataService.getOrCreateUser(from);
+
+      // Update the user's publish settings with the new channel ID
+      await dataService.updatePublishSettings(userId, ProfileType.CHANNEL, {
+        destinationChannelId: channelId,
+      });
+
+      console.log(`[MyChatMemberHandler] User ${userId} added bot to channel ${channelId} (${channelTitle}). Settings updated.`);
+
+      // Optionally, send a confirmation message to the user who added the bot
+      // Note: This requires the user to have started a chat with the bot previously.
+      await bot.telegram.sendMessage(userId, `✅ Бот успешно добавлен в канал "${channelTitle}". Теперь он настроен для публикации в этот канал.`);
+
+    } catch (error) {
+      console.error(`[MyChatMemberHandler] Error updating settings for user ${userId} and channel ${channelId}:`, error);
+      // We might want to inform the user about the error, if possible.
       try {
-        await dataService.updatePublishSettings(userId, ProfileType.CHANNEL, {
-          destinationChannelId: channelId,
-        });
-        await ctx.reply(`✅ Отлично! Канал "${chat.title}" (${channelId}) успешно сохранен как ваш канал для публикации.`);
-      } catch (error) {
-        console.error(`[ForwardHandler] Error updating channel for user ${userId}:`, error);
-        await ctx.reply('❌ Произошла ошибка при сохранении канала.');
+        await bot.telegram.sendMessage(userId, `❌ Произошла ошибка при настройке канала "${channelTitle}". Пожалуйста, попробуйте снова или обратитесь в поддержку.`);
+      } catch (e) {
+        console.error(`[MyChatMemberHandler] Could not send error message to user ${userId}:`, e);
       }
     }
   }
 });
+
+// The old forwarded message handler is now removed.
 
 bot.launch(() => {
   console.log('Bot started successfully');
