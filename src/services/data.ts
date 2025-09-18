@@ -3,6 +3,7 @@ import type { User as TelegramUser } from 'telegraf/types';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { prisma } from './db';
+import { config } from '../config';
 
 // Define a more complete type for our user object, including relations
 export type FullUser = UserModel & {
@@ -19,20 +20,6 @@ export interface IDataService {
     data: Prisma.PublishSettingsUpdateInput,
   ): Promise<void>;
 }
-
-import { config } from '../config';
-
-function createDataService(): IDataService {
-  if (config.DATA_SOURCE === 'json') {
-    console.log('[DataService] Using JSON data source.');
-    return new JsonDataService();
-  } else {
-    console.log('[DataService] Using Prisma data source.');
-    return new PrismaDataService();
-  }
-}
-
-export const dataService = createDataService();
 
 // --- JSON Implementation ---
 
@@ -156,3 +143,17 @@ class PrismaDataService implements IDataService {
     console.log(`[PrismaDataService] Updated publish settings for user ${userId}, profile ${profileType}`);
   }
 }
+
+// --- Factory and Export ---
+
+function createDataService(): IDataService {
+  if (config.DATA_SOURCE === 'json') {
+    console.log('[DataService] Using JSON data source.');
+    return new JsonDataService();
+  } else {
+    console.log('[DataService] Using Prisma data source.');
+    return new PrismaDataService();
+  }
+}
+
+export const dataService = createDataService();
