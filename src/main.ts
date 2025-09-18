@@ -5,6 +5,7 @@ import { dataService } from './services/data';
 import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
 import { settingsHandler, closeSettingsHandler, setChannelHandler } from './handlers/settings';
 import { ProfileType } from '@prisma/client';
+import { Message } from 'telegraf/types';
 
 const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
 
@@ -37,7 +38,8 @@ bot.action('settings_set_channel', setChannelHandler);
 // Handler for when user forwards a message from a channel to set it as destination
 bot.on('message', async (ctx) => {
   if (ctx.state.user && 'forward_from_chat' in ctx.message) {
-    const chat = ctx.message.forward_from_chat;
+    const message = ctx.message as Message.ForwardedMessage;
+    const chat = message.forward_from_chat;
     if (chat.type === 'channel') {
       const userId = ctx.state.user.id;
       const channelId = chat.id.toString();
