@@ -7,6 +7,8 @@ dotenv.config();
 const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().min(1, { message: 'Telegram bot token is required' }),
   GEMINI_API_KEY: z.string().min(1, { message: 'Gemini API key is required' }),
+  SPECIAL_GROUP_ID: z.string().min(1, { message: 'Telegram group ID is required' }),
+  ADMIN_ID: z.string().min(1, { message: 'Admin user ID is required' }),
 });
 
 // We use safeParse to handle potential errors gracefully

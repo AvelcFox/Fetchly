@@ -7,7 +7,8 @@ const { ProfileType } = require('./types/enums');
 
 const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN);
 
-const SPECIAL_GROUP_ID = -1001234567890; // ЗАГЛУШКА
+const SPECIAL_GROUP_ID = parseInt(config.SPECIAL_GROUP_ID, 10);
+const ADMIN_ID = parseInt(config.ADMIN_ID, 10);
 
 // Middleware to attach user data and check for group membership
 bot.use(async (ctx, next) => {
@@ -33,6 +34,11 @@ bot.use(async (ctx, next) => {
   if (!ctx.from) {
       // Should not happen for private chats or inline queries, but as a safeguard.
       return next();
+  }
+
+  // If the user is the admin, bypass the group check.
+  if (ctx.from.id === ADMIN_ID) {
+    return next();
   }
 
   // Perform the membership check.
