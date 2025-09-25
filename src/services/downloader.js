@@ -1,4 +1,7 @@
 const fetch = require('node-fetch');
+const { config } = require('../config');
+const { downloadFromFa } = require('./fa-downloader');
+const { downloadFromTwitter } = require('./twitter-downloader');
 
 /**
  * Downloads content from a given social media URL.
@@ -12,6 +15,19 @@ const downloadContent = async (url) => {
     if (isRedditUrl(url)) {
       console.log(`[DownloaderService] Handling Reddit URL: ${url}`);
       return await _downloadFromReddit(url);
+    }
+    if (isFaUrl(url)) {
+        console.log(`[DownloaderService] Handling Fur Affinity URL: ${url}`);
+        const cookies = { a: config.FA_COOKIE_A, b: config.FA_COOKIE_B };
+        if (!cookies.a || !cookies.b) {
+            console.error('[DownloaderService] Fur Affinity cookies are not set in .env file.');
+            return null;
+        }
+        return await downloadFromFa(url, cookies);
+    }
+    if (isTwitterUrl(url)) {
+        console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
+        return await downloadFromTwitter(url);
     }
 
     console.warn(`[DownloaderService] Source not supported for URL: ${url}`);
@@ -35,6 +51,24 @@ const isRedditUrl = (url) => {
     return false;
   }
 };
+
+const isFaUrl = (url) => {
+    try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.hostname.includes('furaffinity.net');
+    } catch (error) {
+        return false;
+    }
+}
+
+const isTwitterUrl = (url) => {
+    try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.hostname.includes('twitter.com') || parsedUrl.hostname.includes('x.com');
+    } catch (error) {
+        return false;
+    }
+}
 
 /**
  * Downloads content from a Reddit URL by fetching its JSON representation.
