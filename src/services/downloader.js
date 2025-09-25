@@ -56,8 +56,12 @@ const _downloadFromReddit = async (url) => {
     }
   }
 
-  // Construct the .json URL from the (potentially resolved) target URL.
-  const jsonUrl = targetUrl.endsWith('/') ? `${targetUrl.slice(0, -1)}.json` : `${targetUrl}.json`;
+  // Clean up the URL by removing any query parameters.
+  const cleanedUrl = new URL(targetUrl);
+  cleanedUrl.search = ''; // Remove all query parameters like ?utm_source=...
+
+  // Construct the .json URL from the cleaned URL.
+  const jsonUrl = cleanedUrl.href.endsWith('/') ? `${cleanedUrl.href.slice(0, -1)}.json` : `${cleanedUrl.href}.json`;
 
   console.log(`[RedditDownloader] Fetching JSON from: ${jsonUrl}`);
 
