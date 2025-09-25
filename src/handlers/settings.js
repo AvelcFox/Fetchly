@@ -21,7 +21,18 @@ const closeSettingsHandler = async (ctx) => {
   await ctx.deleteMessage();
 };
 
+// Placeholder handlers for the settings buttons
+const formatSettingsHandler = async (ctx) => {
+  await ctx.answerCbQuery('Этот раздел находится в разработке.');
+};
+
+const authorSettingsHandler = async (ctx) => {
+  await ctx.answerCbQuery('Этот раздел находится в разработке.');
+};
+
 module.exports = {
     settingsHandler,
-    closeSettingsHandler
+    closeSettingsHandler,
+    formatSettingsHandler,
+    authorSettingsHandler
 }

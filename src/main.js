@@ -2,7 +2,7 @@ const { Telegraf } = require('telegraf');
 const { config } = require('./config');
 const { dataService } = require('./services/data');
 const { startHandler, modeHandler, linkHandler, inlineQueryHandler } = require('./handlers/general');
-const { settingsHandler, closeSettingsHandler } = require('./handlers/settings');
+const { settingsHandler, closeSettingsHandler, formatSettingsHandler, authorSettingsHandler } = require('./handlers/settings');
 const { ProfileType } = require('./types/enums');
 
 const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN);
@@ -90,6 +90,8 @@ bot.on('inline_query', inlineQueryHandler);
 
 // Register action handlers for settings menu
 bot.action('settings_close', closeSettingsHandler);
+bot.action('settings_format_channel', formatSettingsHandler);
+bot.action('settings_author_channel', authorSettingsHandler);
 
 // Handler for when the bot's chat member status changes (e.g., added to a channel)
 bot.on('my_chat_member', async (ctx) => {
