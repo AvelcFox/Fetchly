@@ -41,8 +41,8 @@ class JsonDataService {
       isSubscribed: true,
       currentMode: OperatingMode.CHANNEL,
       publishSettings: [
-        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
-        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
+        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true },
+        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true },
       ],
       replySettings: { id: 1, userId: from.id, isCompressed: true },
     };
