@@ -9,30 +9,64 @@ const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN);
 
 const SPECIAL_GROUP_ID = -1001234567890; // ЗАГЛУШКА
 
-// Middleware to attach user data to context for almost every update.
+// Middleware to attach user data and check for group membership
 bot.use(async (ctx, next) => {
+  // For any update with a `from` field, get or create the user.
   if (ctx.from) {
     const user = await dataService.getOrCreateUser(ctx.from);
     ctx.state.user = user;
   }
-  return next();
-});
 
-// Middleware to check for group membership
-bot.use(async (ctx, next) => {
-    if (ctx.from) {
-        try {
-            const chatMember = await ctx.telegram.getChatMember(SPECIAL_GROUP_ID, ctx.from.id);
-            if (['member', 'administrator', 'creator'].includes(chatMember.status)) {
-                return next();
-            }
-        } catch (error) {
-            console.error(`Error checking chat member status for user ${ctx.from.id} in group ${SPECIAL_GROUP_ID}:`, error);
-        }
+  // Membership check should only apply to private chats and inline queries.
+  const isPrivateChat = ctx.chat?.type === 'private';
+  const isInlineQuery = !!ctx.inlineQuery;
+
+  if (!isPrivateChat && !isInlineQuery) {
+    return next();
+  }
+
+  // Allow the /start command to always go through in a private chat.
+  if (isPrivateChat && ctx.message?.text === '/start') {
+    return next();
+  }
+
+  if (!ctx.from) {
+      // Should not happen for private chats or inline queries, but as a safeguard.
+      return next();
+  }
+
+  // Perform the membership check.
+  try {
+    const chatMember = await ctx.telegram.getChatMember(SPECIAL_GROUP_ID, ctx.from.id);
+    const validStatuses = ['member', 'administrator', 'creator'];
+    if (validStatuses.includes(chatMember.status)) {
+      // User is a member, continue to the next middleware/handler.
+      return next();
     }
-    // Если пользователь не в группе или произошла ошибка
-    ctx.reply('Для доступа к боту необходимо оформить подписку на Boosty и вступить в закрытый чат. Ссылка на Boosty: [ваша ссылка]');
-    return;
+  } catch (error) {
+    console.error(`Error checking chat member status for user ${ctx.from.id} in group ${SPECIAL_GROUP_ID}:`, error.description);
+    // Let's inform the user that something went wrong with the check.
+    if (!isInlineQuery) {
+      await ctx.reply('Не удалось проверить ваше членство в группе. Убедитесь, что бот является администратором в группе.');
+    }
+    return; // Block on error
+  }
+
+  // If we reach this point, the user is not a member.
+  const subscriptionMessage = 'Для доступа к боту необходимо оформить подписку на Boosty и вступить в закрытый чат. Ссылка на Boosty: [ваша ссылка]';
+
+  if (isInlineQuery) {
+    // For inline queries, answer with a button.
+    return ctx.answerInlineQuery([], {
+      button: { text: 'Требуется подписка', web_app: { url: 'https://boosty.to/' } }, // Placeholder URL
+      switch_pm_text: 'Нажмите, чтобы активировать подписку',
+      switch_pm_parameter: 'subscribe',
+    });
+  } else {
+    // For private messages, reply with text.
+    await ctx.reply(subscriptionMessage);
+  }
+  // And we stop processing further.
 });
 
 console.log('Bot instance created. Launching...');
