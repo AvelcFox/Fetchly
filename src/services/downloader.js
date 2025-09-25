@@ -42,8 +42,22 @@ const isRedditUrl = (url) => {
  * @returns {Promise<PostContent | null>} A PostContent object or null.
  */
 const _downloadFromReddit = async (url) => {
-  // Construct the .json URL
-  const jsonUrl = url.endsWith('/') ? `${url.slice(0, -1)}.json` : `${url}.json`;
+  let targetUrl = url;
+
+  // If the URL is a short share link, we need to resolve it to the full URL first.
+  if (url.includes('/s/')) {
+    try {
+      const initialResponse = await fetch(url, { redirect: 'follow' });
+      targetUrl = initialResponse.url;
+      console.log(`[RedditDownloader] Resolved short URL to: ${targetUrl}`);
+    } catch (error) {
+      console.error(`[RedditDownloader] Failed to resolve short URL ${url}:`, error);
+      return null;
+    }
+  }
+
+  // Construct the .json URL from the (potentially resolved) target URL.
+  const jsonUrl = targetUrl.endsWith('/') ? `${targetUrl.slice(0, -1)}.json` : `${targetUrl}.json`;
 
   console.log(`[RedditDownloader] Fetching JSON from: ${jsonUrl}`);
 
@@ -56,6 +70,13 @@ const _downloadFromReddit = async (url) => {
 
   if (!response.ok) {
     console.error(`[RedditDownloader] Failed to fetch JSON. Status: ${response.status}`);
+    return null;
+  }
+
+  // Check if the response is actually JSON before trying to parse it.
+  const contentType = response.headers.get('content-type');
+  if (!contentType || !contentType.includes('application/json')) {
+    console.error(`[RedditDownloader] Expected JSON response, but got ${contentType}`);
     return null;
   }
 
