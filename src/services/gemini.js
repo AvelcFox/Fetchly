@@ -1,16 +1,16 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { config } from '../config';
+const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { config } = require('../config');
 
 // Initialize the Google Generative AI client
 const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
-export const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
 /**
  * Generates relevant hashtags for a given text using the Gemini API.
- * @param text The text of the post.
- * @returns An array of hashtags (e.g., ['#новости', '#технологии']).
+ * @param {string | null} text The text of the post.
+ * @returns {Promise<string[]>} An array of hashtags (e.g., ['#новости', '#технологии']).
  */
-export const getHashtags = async (text: string | null): Promise<string[]> => {
+const getHashtags = async (text) => {
   if (!text || !text.trim()) {
     console.log('[GeminiService] No text provided, skipping hashtag generation.');
     return [];
@@ -39,3 +39,5 @@ export const getHashtags = async (text: string | null): Promise<string[]> => {
     return [];
   }
 };
+
+module.exports = { getHashtags };

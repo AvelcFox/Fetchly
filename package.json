@@ -2,11 +2,10 @@
   "name": "app",
   "version": "1.0.0",
   "description": "",
-  "main": "dist/main.js",
+  "main": "src/main.js",
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/main.js",
-    "dev": "nodemon src/main.ts",
+    "start": "node src/main.js",
+    "dev": "nodemon src/main.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
@@ -22,16 +21,10 @@
   },
   "homepage": "https://github.com/Avelcius/Fetchly#readme",
   "devDependencies": {
-    "@types/node": "^24.5.0",
-    "@types/node-fetch": "^2.6.13",
-    "nodemon": "^3.1.10",
-    "prisma": "^6.16.2",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.9.2"
+    "nodemon": "^3.1.10"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@prisma/client": "^6.16.2",
     "dotenv": "^17.2.2",
     "node-fetch": "^2.7.0",
     "telegraf": "^4.16.3",

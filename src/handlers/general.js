@@ -1,14 +1,12 @@
-import { MyContext } from '../types/context';
-import { dataService } from '../services/data';
-import { OperatingMode, ProfileType, PublishSettings } from '@prisma/client';
-import { message } from 'telegraf/filters';
-import { downloadContent } from '../services/downloader';
-import { isSubscriptionActive } from '../services/subscription';
-import { getHashtags } from '../services/gemini';
-import { translateText } from '../services/translator';
-import { InputMediaPhoto, InputMediaVideo } from 'telegraf/types';
+const { dataService } = require('../services/data');
+const { OperatingMode, ProfileType } = require('../types/enums');
+const { message } = require('telegraf/filters');
+const { downloadContent } = require('../services/downloader');
+const { isSubscriptionActive } = require('../services/subscription');
+const { getHashtags } = require('../services/gemini');
+const { translateText } = require('../services/translator');
 
-export const startHandler = async (ctx: MyContext) => {
+const startHandler = async (ctx) => {
   if (!ctx.state.user) return;
   const user = ctx.state.user;
   const welcomeMessage =
@@ -21,7 +19,7 @@ export const startHandler = async (ctx: MyContext) => {
   await ctx.replyWithHTML(welcomeMessage);
 };
 
-export const modeHandler = async (ctx: MyContext) => {
+const modeHandler = async (ctx) => {
   if (!ctx.state.user) return;
   const user = ctx.state.user;
   const newMode = user.currentMode === OperatingMode.CHANNEL ? OperatingMode.REPLY : OperatingMode.CHANNEL;
@@ -35,7 +33,7 @@ export const modeHandler = async (ctx: MyContext) => {
   });
 };
 
-export const linkHandler = async (ctx: MyContext) => {
+const linkHandler = async (ctx) => {
   if (!ctx.has(message('text')) || !ctx.state.user) return;
   const urlEntity = ctx.message.entities?.find(e => e.type === 'url');
   if (!urlEntity) return;
@@ -55,7 +53,7 @@ export const linkHandler = async (ctx: MyContext) => {
     }
   } else {
     // --- Handle CHANNEL mode ---
-    const publishSettings = user.publishSettings.find((p: PublishSettings) => p.profileType === 'CHANNEL');
+    const publishSettings = user.publishSettings.find((p) => p.profileType === 'CHANNEL');
     if (!publishSettings || !publishSettings.destinationChannelId) {
       return ctx.reply('Канал для публикации не настроен. Пожалуйста, используйте /settings, чтобы указать его.');
     }
@@ -76,7 +74,7 @@ export const linkHandler = async (ctx: MyContext) => {
     try {
       let sentMessage;
       if (content.media.length > 1) {
-        const mediaGroup: (InputMediaPhoto | InputMediaVideo)[] = content.media.map((m, i) => ({
+        const mediaGroup = content.media.map((m, i) => ({
           type: m.type,
           media: m.url,
           caption: i === 0 ? caption.trim() : undefined,
@@ -110,7 +108,7 @@ export const linkHandler = async (ctx: MyContext) => {
   }
 };
 
-export const inlineQueryHandler = async (ctx: MyContext) => {
+const inlineQueryHandler = async (ctx) => {
   const query = ctx.inlineQuery?.query;
   if (!query) return ctx.answerInlineQuery([]);
 
@@ -135,7 +133,7 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
   if (!content || content.media.length === 0) return ctx.answerInlineQuery([]);
 
   const user = ctx.state.user;
-  const inlineSettings = user.publishSettings.find((p: PublishSettings) => p.profileType === ProfileType.INLINE);
+  const inlineSettings = user.publishSettings.find((p) => p.profileType === ProfileType.INLINE);
   if (!inlineSettings) return ctx.answerInlineQuery([]);
 
   const textToProcess = inlineSettings.translateToRussian ? await translateText(content.text) : content.text;
@@ -150,13 +148,19 @@ export const inlineQueryHandler = async (ctx: MyContext) => {
     const id = `${Date.now()}-${index}`;
     if (mediaItem.type === 'photo') {
       return {
-        type: 'photo' as const, id, photo_url: mediaItem.url, thumbnail_url: mediaItem.url,
-        caption: caption.trim(), parse_mode: 'HTML' as const,
+        type: 'photo', id, photo_url: mediaItem.url, thumbnail_url: mediaItem.url,
+        caption: caption.trim(), parse_mode: 'HTML',
       };
     }
     return null;
   }).filter(Boolean);
 
-  // @ts-ignore
   return ctx.answerInlineQuery(results);
 };
+
+module.exports = {
+    startHandler,
+    modeHandler,
+    linkHandler,
+    inlineQueryHandler
+}

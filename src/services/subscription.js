@@ -3,10 +3,10 @@
  *
  * This is a mock implementation that always returns true.
  * In a real application, this would call an external API.
- * @param userId The Telegram user ID.
- * @returns A promise that resolves to true if the subscription is active, false otherwise.
+ * @param {number} userId The Telegram user ID.
+ * @returns {Promise<boolean>} A promise that resolves to true if the subscription is active, false otherwise.
  */
-export const isSubscriptionActive = async (userId: number): Promise<boolean> => {
+const isSubscriptionActive = async (userId) => {
   console.log(`[SubscriptionService] Checking subscription for user ${userId}...`);
 
   // For now, all users are considered subscribed.
@@ -16,3 +16,5 @@ export const isSubscriptionActive = async (userId: number): Promise<boolean> => 
   console.log(`[SubscriptionService] User ${userId} has an active subscription (mocked).`);
   return true;
 };
+
+module.exports = { isSubscriptionActive };

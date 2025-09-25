@@ -1,12 +1,13 @@
-import { Telegraf } from 'telegraf';
-import { config } from './config';
-import { MyContext } from './types/context';
-import { dataService } from './services/data';
-import { startHandler, modeHandler, linkHandler, inlineQueryHandler } from './handlers/general';
-import { settingsHandler, closeSettingsHandler } from './handlers/settings';
-import { ProfileType } from '@prisma/client';
+const { Telegraf } = require('telegraf');
+const { config } = require('./config');
+const { dataService } = require('./services/data');
+const { startHandler, modeHandler, linkHandler, inlineQueryHandler } = require('./handlers/general');
+const { settingsHandler, closeSettingsHandler } = require('./handlers/settings');
+const { ProfileType } = require('./types/enums');
 
-const bot = new Telegraf<MyContext>(config.TELEGRAM_BOT_TOKEN);
+const bot = new Telegraf(config.TELEGRAM_BOT_TOKEN);
+
+const SPECIAL_GROUP_ID = -1001234567890; // ЗАГЛУШКА
 
 // Middleware to attach user data to context for almost every update.
 bot.use(async (ctx, next) => {
@@ -15,6 +16,23 @@ bot.use(async (ctx, next) => {
     ctx.state.user = user;
   }
   return next();
+});
+
+// Middleware to check for group membership
+bot.use(async (ctx, next) => {
+    if (ctx.from) {
+        try {
+            const chatMember = await ctx.telegram.getChatMember(SPECIAL_GROUP_ID, ctx.from.id);
+            if (['member', 'administrator', 'creator'].includes(chatMember.status)) {
+                return next();
+            }
+        } catch (error) {
+            console.error(`Error checking chat member status for user ${ctx.from.id} in group ${SPECIAL_GROUP_ID}:`, error);
+        }
+    }
+    // Если пользователь не в группе или произошла ошибка
+    ctx.reply('Для доступа к боту необходимо оформить подписку на Boosty и вступить в закрытый чат. Ссылка на Boosty: [ваша ссылка]');
+    return;
 });
 
 console.log('Bot instance created. Launching...');

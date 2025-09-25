@@ -1,18 +1,13 @@
-import fetch from 'node-fetch';
-
-export interface PostContent {
-  text: string | null;
-  media: { type: 'photo' | 'video'; url: string }[];
-}
+const fetch = require('node-fetch');
 
 /**
  * Downloads content from a given social media URL.
  * This function acts as a dispatcher, calling the appropriate
  * handler based on the URL's domain.
- * @param url The URL of the post.
- * @returns A PostContent object or null if download fails or the source is not supported.
+ * @param {string} url The URL of the post.
+ * @returns {Promise<PostContent | null>} A PostContent object or null if download fails or the source is not supported.
  */
-export const downloadContent = async (url: string): Promise<PostContent | null> => {
+const downloadContent = async (url) => {
   try {
     if (isRedditUrl(url)) {
       console.log(`[DownloaderService] Handling Reddit URL: ${url}`);
@@ -29,10 +24,10 @@ export const downloadContent = async (url: string): Promise<PostContent | null> 
 
 /**
  * Checks if a URL is a Reddit URL.
- * @param url The URL to check.
- * @returns True if the URL is from Reddit, false otherwise.
+ * @param {string} url The URL to check.
+ * @returns {boolean} True if the URL is from Reddit, false otherwise.
  */
-const isRedditUrl = (url: string): boolean => {
+const isRedditUrl = (url) => {
   try {
     const parsedUrl = new URL(url);
     return parsedUrl.hostname.includes('reddit.com') || parsedUrl.hostname.includes('redd.it');
@@ -43,10 +38,10 @@ const isRedditUrl = (url: string): boolean => {
 
 /**
  * Downloads content from a Reddit URL by fetching its JSON representation.
- * @param url The Reddit URL.
- * @returns A PostContent object or null.
+ * @param {string} url The Reddit URL.
+ * @returns {Promise<PostContent | null>} A PostContent object or null.
  */
-const _downloadFromReddit = async (url: string): Promise<PostContent | null> => {
+const _downloadFromReddit = async (url) => {
   // Construct the .json URL
   const jsonUrl = url.endsWith('/') ? `${url.slice(0, -1)}.json` : `${url}.json`;
 
@@ -74,7 +69,7 @@ const _downloadFromReddit = async (url: string): Promise<PostContent | null> => 
   }
 
   const text = post.title || null;
-  const media: { type: 'photo' | 'video'; url: string }[] = [];
+  const media = [];
 
   // Case 1: Simple image or video post
   if (post.post_hint === 'image' || post.post_hint === 'hosted:video') {
@@ -116,3 +111,5 @@ const _downloadFromReddit = async (url: string): Promise<PostContent | null> => 
 
   return { text, media };
 };
+
+module.exports = { downloadContent };

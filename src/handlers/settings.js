@@ -1,7 +1,6 @@
-import { Markup } from 'telegraf';
-import { MyContext } from '../types/context';
+const { Markup } = require('telegraf');
 
-export const settingsHandler = async (ctx: MyContext) => {
+const settingsHandler = async (ctx) => {
   if (!ctx.state.user) return;
 
   const keyboard = Markup.inlineKeyboard([
@@ -17,7 +16,12 @@ export const settingsHandler = async (ctx: MyContext) => {
   await ctx.replyWithMarkdownV2(message, keyboard);
 };
 
-export const closeSettingsHandler = async (ctx: MyContext) => {
+const closeSettingsHandler = async (ctx) => {
   if (!ctx.state.user) return;
   await ctx.deleteMessage();
 };
+
+module.exports = {
+    settingsHandler,
+    closeSettingsHandler
+}
