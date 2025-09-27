@@ -5,6 +5,7 @@ const { downloadContent } = require('../services/downloader');
 const { isSubscriptionActive } = require('../services/subscription');
 const { getHashtags } = require('../services/gemini');
 const { translateText } = require('../services/translator');
+const fetch = require('node-fetch');
 
 const startHandler = async (ctx) => {
   if (!ctx.state.user) return;
@@ -33,6 +34,20 @@ const modeHandler = async (ctx) => {
   });
 };
 
+const downloadToBuffer = async (url) => {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) {
+            console.error(`Failed to download media from ${url}. Status: ${response.status}`);
+            return null;
+        }
+        return await response.buffer();
+    } catch (error) {
+        console.error(`Error downloading media from ${url}:`, error);
+        return null;
+    }
+};
+
 const linkHandler = async (ctx) => {
   if (!ctx.has(message('text')) || !ctx.state.user) return;
   const urlEntity = ctx.message.entities?.find(e => e.type === 'url');
@@ -41,15 +56,24 @@ const linkHandler = async (ctx) => {
   const user = ctx.state.user;
   await ctx.reply('Получил ссылку, начинаю обработку...');
 
+  const content = await downloadContent(url);
+  if (!content || content.media.length === 0) {
+    return ctx.reply('Не удалось скачать медиа из этой ссылки.');
+  }
+
   if (user.currentMode === OperatingMode.REPLY) {
-    const content = await downloadContent(url);
-    if (!content || content.media.length === 0) {
-      return ctx.reply('Не удалось скачать медиа из этой ссылки.');
-    }
     await ctx.reply('Вот медиа из поста:');
     for (const mediaItem of content.media) {
-      if (mediaItem.type === 'photo') await ctx.replyWithPhoto(mediaItem.url);
-      else if (mediaItem.type === 'video') await ctx.replyWithVideo(mediaItem.url);
+      const buffer = await downloadToBuffer(mediaItem.url);
+      if (buffer) {
+        if (mediaItem.type === 'photo') {
+          await ctx.replyWithPhoto({ source: buffer });
+        } else if (mediaItem.type === 'video') {
+          await ctx.replyWithVideo({ source: buffer });
+        }
+      } else {
+        await ctx.reply(`Не удалось загрузить медиа: ${mediaItem.url}`);
+      }
     }
   } else {
     // --- Handle CHANNEL mode ---
@@ -57,46 +81,47 @@ const linkHandler = async (ctx) => {
     if (!publishSettings || !publishSettings.destinationChannelId) {
       return ctx.reply('Канал для публикации не настроен. Пожалуйста, используйте /settings, чтобы указать его.');
     }
-    const content = await downloadContent(url);
-    if (!content || content.media.length === 0) {
-      return ctx.reply('Не удалось скачать контент из этой ссылки.');
-    }
 
     const textToProcess = publishSettings.translateToRussian ? await translateText(content.text) : content.text;
+    const hashtags = await getHashtags(textToProcess);
 
     let caption = '';
-    if (publishSettings.includeText && textToProcess) {
-        caption += textToProcess;
+    if (publishSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
+      caption += textToProcess;
     }
-
-    if (publishSettings.includeHashtags) {
-        const hashtags = await getHashtags(textToProcess);
-        if (hashtags.length > 0) {
-            caption += `\n\n${hashtags.join(' ')}`;
-        }
-    }
-
-    if (publishSettings.includeSourceLink) {
-        caption += `\n\n<a href="${url}">Post</a>`;
-    }
+    caption += '\n\n' + hashtags.join(' ');
 
     try {
       let sentMessage;
       if (content.media.length > 1) {
-        const mediaGroup = content.media.map((m, i) => ({
-          type: m.type,
-          media: m.url,
-          caption: i === 0 ? caption.trim() : undefined,
-          parse_mode: 'HTML',
-        }));
-        const sentMessages = await ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, mediaGroup);
-        sentMessage = sentMessages[0];
+        const mediaGroupPromises = content.media.map(async (m, i) => {
+            const buffer = await downloadToBuffer(m.url);
+            if (!buffer) return null;
+            return {
+                type: m.type,
+                media: { source: buffer },
+                caption: i === 0 ? caption.trim() : undefined,
+                parse_mode: 'HTML',
+            };
+        });
+        const mediaGroup = (await Promise.all(mediaGroupPromises)).filter(Boolean);
+
+        if (mediaGroup.length > 0) {
+            const sentMessages = await ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, mediaGroup);
+            sentMessage = sentMessages[0];
+        } else {
+            return ctx.reply('Не удалось загрузить медиа для публикации.');
+        }
       } else {
         const mediaItem = content.media[0];
+        const buffer = await downloadToBuffer(mediaItem.url);
+        if (!buffer) {
+            return ctx.reply(`Не удалось загрузить медиа: ${mediaItem.url}`);
+        }
         if (mediaItem.type === 'photo') {
-          sentMessage = await ctx.telegram.sendPhoto(publishSettings.destinationChannelId, mediaItem.url, { caption: caption.trim(), parse_mode: 'HTML' });
+          sentMessage = await ctx.telegram.sendPhoto(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' });
         } else {
-          sentMessage = await ctx.telegram.sendVideo(publishSettings.destinationChannelId, mediaItem.url, { caption: caption.trim(), parse_mode: 'HTML' });
+          sentMessage = await ctx.telegram.sendVideo(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' });
         }
       }
       await ctx.reply('✅ Пост успешно опубликован в вашем канале.');
@@ -104,9 +129,9 @@ const linkHandler = async (ctx) => {
       if (publishSettings.postUncompressedInComments) {
         await ctx.reply('Отправляю несжатые версии в комментарии...');
         for (const mediaItem of content.media) {
-          await ctx.telegram.sendDocument(publishSettings.destinationChannelId, mediaItem.url, {
-            reply_parameters: { message_id: sentMessage.message_id },
-          });
+            await ctx.telegram.sendDocument(publishSettings.destinationChannelId, mediaItem.url, {
+                reply_parameters: { message_id: sentMessage.message_id },
+            });
         }
         await ctx.reply('✅ Несжатые версии отправлены.');
       }
@@ -125,8 +150,6 @@ const inlineQueryHandler = async (ctx) => {
   const userId = ctx.from.id;
 
   if (!ctx.state.user) {
-    // This can happen if the middleware hasn't run for an inline query from a user who hasn't interacted with the bot before.
-    // We can't get their settings, so we can't proceed.
     return ctx.answerInlineQuery([]);
   }
 
@@ -146,22 +169,12 @@ const inlineQueryHandler = async (ctx) => {
   if (!inlineSettings) return ctx.answerInlineQuery([]);
 
   const textToProcess = inlineSettings.translateToRussian ? await translateText(content.text) : content.text;
-
+  const hashtags = await getHashtags(textToProcess);
   let caption = '';
-  if (inlineSettings.includeText && textToProcess) {
-      caption += textToProcess;
+  if (inlineSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
+    caption += textToProcess;
   }
-
-  if (inlineSettings.includeHashtags) {
-      const hashtags = await getHashtags(textToProcess);
-      if (hashtags.length > 0) {
-          caption += `\n\n${hashtags.join(' ')}`;
-      }
-  }
-
-  if (inlineSettings.includeSourceLink) {
-      caption += `\n\n<a href="${url}">Post</a>`;
-  }
+  caption += '\n\n' + hashtags.join(' ');
 
   const results = content.media.map((mediaItem, index) => {
     const id = `${Date.now()}-${index}`;
@@ -182,4 +195,4 @@ module.exports = {
     modeHandler,
     linkHandler,
     inlineQueryHandler
-}
+};

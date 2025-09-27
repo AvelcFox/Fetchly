@@ -1,10 +1,5 @@
 const { model } = require('./gemini');
 
-/**
- * Translates a given text to Russian using the Gemini API.
- * @param {string | null} text The text to translate.
- * @returns {Promise<string | null>} The translated text, or the original text if translation fails.
- */
 const translateText = async (text) => {
   if (!text || !text.trim()) {
     return text;
@@ -27,4 +22,6 @@ const translateText = async (text) => {
   }
 };
 
-module.exports = { translateText };
+module.exports = {
+    translateText
+}

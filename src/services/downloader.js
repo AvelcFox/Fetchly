@@ -1,15 +1,7 @@
 const fetch = require('node-fetch');
 const { config } = require('../config');
 const { downloadFromFa } = require('./fa-downloader');
-const { downloadFromTwitter } = require('./twitter-downloader');
 
-/**
- * Downloads content from a given social media URL.
- * This function acts as a dispatcher, calling the appropriate
- * handler based on the URL's domain.
- * @param {string} url The URL of the post.
- * @returns {Promise<PostContent | null>} A PostContent object or null if download fails or the source is not supported.
- */
 const downloadContent = async (url) => {
   try {
     if (isRedditUrl(url)) {
@@ -25,10 +17,6 @@ const downloadContent = async (url) => {
         }
         return await downloadFromFa(url, cookies);
     }
-    if (isTwitterUrl(url)) {
-        console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
-        return await downloadFromTwitter(url);
-    }
 
     console.warn(`[DownloaderService] Source not supported for URL: ${url}`);
     return null;
@@ -38,11 +26,6 @@ const downloadContent = async (url) => {
   }
 };
 
-/**
- * Checks if a URL is a Reddit URL.
- * @param {string} url The URL to check.
- * @returns {boolean} True if the URL is from Reddit, false otherwise.
- */
 const isRedditUrl = (url) => {
   try {
     const parsedUrl = new URL(url);
@@ -61,41 +44,9 @@ const isFaUrl = (url) => {
     }
 }
 
-const isTwitterUrl = (url) => {
-    try {
-        const parsedUrl = new URL(url);
-        return parsedUrl.hostname.includes('twitter.com') || parsedUrl.hostname.includes('x.com');
-    } catch (error) {
-        return false;
-    }
-}
-
-/**
- * Downloads content from a Reddit URL by fetching its JSON representation.
- * @param {string} url The Reddit URL.
- * @returns {Promise<PostContent | null>} A PostContent object or null.
- */
 const _downloadFromReddit = async (url) => {
-  let targetUrl = url;
-
-  // If the URL is a short share link, we need to resolve it to the full URL first.
-  if (url.includes('/s/')) {
-    try {
-      const initialResponse = await fetch(url, { redirect: 'follow' });
-      targetUrl = initialResponse.url;
-      console.log(`[RedditDownloader] Resolved short URL to: ${targetUrl}`);
-    } catch (error) {
-      console.error(`[RedditDownloader] Failed to resolve short URL ${url}:`, error);
-      return null;
-    }
-  }
-
-  // Clean up the URL by removing any query parameters.
-  const cleanedUrl = new URL(targetUrl);
-  cleanedUrl.search = ''; // Remove all query parameters like ?utm_source=...
-
-  // Construct the .json URL from the cleaned URL.
-  const jsonUrl = cleanedUrl.href.endsWith('/') ? `${cleanedUrl.href.slice(0, -1)}.json` : `${cleanedUrl.href}.json`;
+  // Construct the .json URL
+  const jsonUrl = url.endsWith('/') ? `${url.slice(0, -1)}.json` : `${url}.json`;
 
   console.log(`[RedditDownloader] Fetching JSON from: ${jsonUrl}`);
 
@@ -108,13 +59,6 @@ const _downloadFromReddit = async (url) => {
 
   if (!response.ok) {
     console.error(`[RedditDownloader] Failed to fetch JSON. Status: ${response.status}`);
-    return null;
-  }
-
-  // Check if the response is actually JSON before trying to parse it.
-  const contentType = response.headers.get('content-type');
-  if (!contentType || !contentType.includes('application/json')) {
-    console.error(`[RedditDownloader] Expected JSON response, but got ${contentType}`);
     return null;
   }
 
@@ -171,4 +115,6 @@ const _downloadFromReddit = async (url) => {
   return { text, media };
 };
 
-module.exports = { downloadContent };
+module.exports = {
+    downloadContent
+};

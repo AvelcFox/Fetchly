@@ -41,4 +41,6 @@ const downloadFromFa = async (url, cookies) => {
     }
 };
 
-module.exports = { downloadFromFa };
+module.exports = {
+    downloadFromFa
+};

@@ -1,5 +1,6 @@
 const fs = require('fs/promises');
 const path = require('path');
+const { config } = require('../config');
 const { OperatingMode, ProfileType } = require('../types/enums');
 
 const JSON_DB_PATH = path.join(__dirname, '..', '..', 'db.json');
@@ -41,8 +42,8 @@ class JsonDataService {
       isSubscribed: true,
       currentMode: OperatingMode.CHANNEL,
       publishSettings: [
-        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true },
-        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true },
+        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
+        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
       ],
       replySettings: { id: 1, userId: from.id, isCompressed: true },
     };
@@ -74,8 +75,6 @@ class JsonDataService {
   }
 }
 
-function createDataService() {
-    return new JsonDataService();
-}
-
-module.exports = { dataService: createDataService() };
+module.exports = {
+    dataService: new JsonDataService()
+};

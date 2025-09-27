@@ -9,8 +9,6 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().min(1, { message: 'Gemini API key is required' }),
   SPECIAL_GROUP_ID: z.string().min(1, { message: 'Telegram group ID is required' }),
   ADMIN_ID: z.string().min(1, { message: 'Admin user ID is required' }),
-  FA_COOKIE_A: z.string().optional(),
-  FA_COOKIE_B: z.string().optional(),
 });
 
 // We use safeParse to handle potential errors gracefully
@@ -27,8 +25,5 @@ if (!parsedConfig.success) {
 
 // Export the validated and typed configuration
 module.exports = {
-    config: {
-        ...parsedConfig.data,
-        DATA_SOURCE: 'json',
-    }
+    config: parsedConfig.data
 };
