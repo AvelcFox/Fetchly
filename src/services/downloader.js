@@ -52,7 +52,10 @@ const isFaUrl = (url) => {
 const isTwitterUrl = (url) => {
     try {
         const parsedUrl = new URL(url);
-        return parsedUrl.hostname.includes('twitter.com') || parsedUrl.hostname.includes('x.com');
+        // Check for official Twitter domains or the configured Nitter instance domain
+        return parsedUrl.hostname.includes('twitter.com') ||
+               parsedUrl.hostname.includes('x.com') ||
+               parsedUrl.hostname.includes(config.NITTER_INSTANCE);
     } catch (error) {
         return false;
     }

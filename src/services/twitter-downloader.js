@@ -8,6 +8,7 @@ const downloadFromTwitter = async (url, nitterInstance) => {
 
   try {
     const originalUrl = new URL(url);
+    originalUrl.hash = ''; // Remove fragments like #m
     const nitterUrl = `https://${nitterInstance}${originalUrl.pathname}`;
 
     console.log(`[TwitterDownloader] Fetching from Nitter URL: ${nitterUrl}`);
