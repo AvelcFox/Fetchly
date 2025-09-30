@@ -13,7 +13,11 @@ const downloadFromTwitter = async (url, nitterInstance) => {
 
     console.log(`[TwitterDownloader] Fetching from Nitter URL: ${nitterUrl}`);
 
-    const response = await fetch(nitterUrl);
+    const response = await fetch(nitterUrl, {
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
+        }
+    });
     if (!response.ok) {
         console.error(`[TwitterDownloader] Failed to fetch Nitter page. Status: ${response.status}`);
         return null;
