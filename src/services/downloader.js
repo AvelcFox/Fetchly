@@ -1,6 +1,7 @@
 const fetch = require('node-fetch');
 const { config } = require('../config');
 const { downloadFromFa } = require('./fa-downloader');
+const { downloadFromTwitter } = require('./twitter-downloader');
 
 const downloadContent = async (url) => {
   try {
@@ -16,6 +17,10 @@ const downloadContent = async (url) => {
             return null;
         }
         return await downloadFromFa(url, cookies);
+    }
+    if (isTwitterUrl(url)) {
+        console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
+        return await downloadFromTwitter(url, config.NITTER_INSTANCE);
     }
 
     console.warn(`[DownloaderService] Source not supported for URL: ${url}`);
@@ -39,6 +44,15 @@ const isFaUrl = (url) => {
     try {
         const parsedUrl = new URL(url);
         return parsedUrl.hostname.includes('furaffinity.net');
+    } catch (error) {
+        return false;
+    }
+}
+
+const isTwitterUrl = (url) => {
+    try {
+        const parsedUrl = new URL(url);
+        return parsedUrl.hostname.includes('twitter.com') || parsedUrl.hostname.includes('x.com');
     } catch (error) {
         return false;
     }
