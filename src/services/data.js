@@ -31,7 +31,15 @@ class JsonDataService {
 
   async getOrCreateUser(from) {
     let user = this.data.users.find(u => u.id === from.id);
-    if (user) return user;
+    if (user) {
+        // Ensure existing users have the new settings
+        user.publishSettings.forEach(s => {
+            if (s.includeText === undefined) s.includeText = true;
+            if (s.includeHashtags === undefined) s.includeHashtags = true;
+            if (s.includeSourceLink === undefined) s.includeSourceLink = true;
+        });
+        return user;
+    }
 
     console.log(`[JsonDataService] User ${from.id} not found. Creating new user.`);
     const newUser = {
@@ -41,8 +49,8 @@ class JsonDataService {
       isSubscribed: true,
       currentMode: OperatingMode.CHANNEL,
       publishSettings: [
-        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
-        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, includeSourceLink: true, translateToRussian: false, postUncompressedInComments: false },
+        { id: 1, userId: from.id, profileType: ProfileType.CHANNEL, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true, includeSourceLink: true },
+        { id: 2, userId: from.id, profileType: ProfileType.INLINE, destinationChannelId: null, outputFormat: 'FULL', includeAuthor: true, translateToRussian: false, postUncompressedInComments: false, includeText: true, includeHashtags: true, includeSourceLink: true },
       ],
       replySettings: { id: 1, userId: from.id, isCompressed: true },
     };
