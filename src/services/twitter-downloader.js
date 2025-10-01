@@ -1,54 +1,38 @@
 const fetch = require('node-fetch');
 
-const downloadFromTwitter = async (url, nitterInstance) => {
-  if (!nitterInstance) {
-    console.error('[TwitterDownloader] Nitter instance is not configured.');
-    return null;
-  }
+const OEMBED_ENDPOINT = 'https://publish.twitter.com/oembed';
 
+const downloadFromTwitter = async (url) => {
   try {
-    const originalUrl = new URL(url);
-    originalUrl.hash = ''; // Remove fragments like #m
-    const nitterUrl = `https://${nitterInstance}${originalUrl.pathname}`;
+    const requestUrl = `${OEMBED_ENDPOINT}?url=${encodeURIComponent(url)}&omit_script=true`;
+    console.log(`[TwitterDownloader] Fetching from oEmbed URL: ${requestUrl}`);
 
-    console.log(`[TwitterDownloader] Fetching from Nitter URL: ${nitterUrl}`);
-
-    const response = await fetch(nitterUrl, {
-        headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36'
-        }
-    });
+    const response = await fetch(requestUrl);
     if (!response.ok) {
-        console.error(`[TwitterDownloader] Failed to fetch Nitter page. Status: ${response.status}`);
-        return null;
+      console.error(`[TwitterDownloader] oEmbed request failed with status: ${response.status}`);
+      return null;
     }
 
-    const html = await response.text();
+    const data = await response.json();
+    const html = data.html;
 
-    // Extract tweet text
-    const textMatch = html.match(/<div class="tweet-content media-body".*?>(.*?)<\/div>/s);
-    const text = textMatch ? textMatch[1].replace(/<[^>]*>?/gm, '').trim() : null;
+    if (!html) {
+      console.error('[TwitterDownloader] No HTML found in oEmbed response.');
+      return null;
+    }
 
+    // Extract tweet text from the <p> tag within the blockquote
+    const textMatch = html.match(/<p lang=".*?" dir=".*?">(.*?)<\/p>/s);
+    let text = textMatch ? textMatch[1].replace(/<a href=".*?">.*?<\/a>/g, '').trim() : null; // Remove links from text
+    text = text.replace(/<br>/g, '\n'); // Preserve line breaks
+
+    // IMPORTANT: The oEmbed endpoint does NOT provide direct media URLs.
+    // It only provides the HTML for embedding, which is insufficient for downloading media.
+    // This implementation can only extract text.
     const media = [];
 
-    // Extract images
-    const imageRegex = /<a href="(\/pic\/[^"]+)" class="still-image"/g;
-    let imageMatch;
-    while ((imageMatch = imageRegex.exec(html)) !== null) {
-        const imageUrl = `https://${nitterInstance}${imageMatch[1].replace('/pic/', '/pic/orig/')}`;
-        media.push({ type: 'photo', url: imageUrl });
-    }
-
-    // Extract videos
-    const videoRegex = /<video.*?<source src="(\/video\/[^"]+)"/g;
-    let videoMatch;
-    while ((videoMatch = videoRegex.exec(html)) !== null) {
-        const videoUrl = `https://${nitterInstance}${videoMatch[1]}`;
-        media.push({ type: 'video', url: videoUrl });
-    }
-
-    if (!text && media.length === 0) {
-        console.error('[TwitterDownloader] Could not extract any content from Nitter page.');
+    if (!text) {
+        console.error('[TwitterDownloader] Could not extract any content from oEmbed response.');
         return null;
     }
 
