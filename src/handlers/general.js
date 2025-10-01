@@ -83,13 +83,22 @@ const linkHandler = async (ctx) => {
     }
 
     const textToProcess = publishSettings.translateToRussian ? await translateText(content.text) : content.text;
-    const hashtags = await getHashtags(textToProcess);
 
     let caption = '';
-    if (publishSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
-      caption += textToProcess;
+    if (publishSettings.includeText && textToProcess) {
+        caption += textToProcess;
     }
-    caption += '\n\n' + hashtags.join(' ');
+
+    if (publishSettings.includeHashtags) {
+        const hashtags = await getHashtags(textToProcess);
+        if (hashtags.length > 0) {
+            caption += `\n\n${hashtags.join(' ')}`;
+        }
+    }
+
+    if (publishSettings.includeSourceLink) {
+        caption += `\n\n<a href="${url}">Post</a>`;
+    }
 
     try {
       let sentMessage;
@@ -169,12 +178,22 @@ const inlineQueryHandler = async (ctx) => {
   if (!inlineSettings) return ctx.answerInlineQuery([]);
 
   const textToProcess = inlineSettings.translateToRussian ? await translateText(content.text) : content.text;
-  const hashtags = await getHashtags(textToProcess);
+
   let caption = '';
-  if (inlineSettings.outputFormat !== 'MEDIA_ONLY' && textToProcess) {
-    caption += textToProcess;
+  if (inlineSettings.includeText && textToProcess) {
+      caption += textToProcess;
   }
-  caption += '\n\n' + hashtags.join(' ');
+
+  if (inlineSettings.includeHashtags) {
+      const hashtags = await getHashtags(textToProcess);
+      if (hashtags.length > 0) {
+          caption += `\n\n${hashtags.join(' ')}`;
+      }
+  }
+
+  if (inlineSettings.includeSourceLink) {
+      caption += `\n\n<a href="${url}">Post</a>`;
+  }
 
   const results = content.media.map((mediaItem, index) => {
     const id = `${Date.now()}-${index}`;
