@@ -1,26 +1,10 @@
 const fetch = require('node-fetch');
-const { config } = require('../config');
-const { downloadFromFa } = require('./fa-downloader');
-const { downloadFromTwitter } = require('./twitter-downloader');
 
 const downloadContent = async (url) => {
   try {
     if (isRedditUrl(url)) {
       console.log(`[DownloaderService] Handling Reddit URL: ${url}`);
       return await _downloadFromReddit(url);
-    }
-    if (isFaUrl(url)) {
-        console.log(`[DownloaderService] Handling Fur Affinity URL: ${url}`);
-        const cookies = { a: config.FA_COOKIE_A, b: config.FA_COOKIE_B };
-        if (!cookies.a || !cookies.b) {
-            console.error('[DownloaderService] Fur Affinity cookies are not set in .env file.');
-            return null;
-        }
-        return await downloadFromFa(url, cookies);
-    }
-    if (isTwitterUrl(url)) {
-        console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
-        return await downloadFromTwitter(url, config.NITTER_INSTANCE);
     }
 
     console.warn(`[DownloaderService] Source not supported for URL: ${url}`);
@@ -40,48 +24,9 @@ const isRedditUrl = (url) => {
   }
 };
 
-const isFaUrl = (url) => {
-    try {
-        const parsedUrl = new URL(url);
-        return parsedUrl.hostname.includes('furaffinity.net');
-    } catch (error) {
-        return false;
-    }
-}
-
-const isTwitterUrl = (url) => {
-    try {
-        const parsedUrl = new URL(url);
-        // Check for official Twitter domains or the configured Nitter instance domain
-        return parsedUrl.hostname.includes('twitter.com') ||
-               parsedUrl.hostname.includes('x.com') ||
-               parsedUrl.hostname.includes(config.NITTER_INSTANCE);
-    } catch (error) {
-        return false;
-    }
-}
-
 const _downloadFromReddit = async (url) => {
-  let targetUrl = url;
-
-  // If the URL is a short share link, we need to resolve it to the full URL first.
-  if (url.includes('/s/')) {
-    try {
-      const initialResponse = await fetch(url, { redirect: 'follow' });
-      targetUrl = initialResponse.url;
-      console.log(`[RedditDownloader] Resolved short URL to: ${targetUrl}`);
-    } catch (error) {
-      console.error(`[RedditDownloader] Failed to resolve short URL ${url}:`, error);
-      return null;
-    }
-  }
-
-  // Clean up the URL by removing any query parameters.
-  const cleanedUrl = new URL(targetUrl);
-  cleanedUrl.search = ''; // Remove all query parameters like ?utm_source=...
-
-  // Construct the .json URL from the cleaned URL.
-  const jsonUrl = cleanedUrl.href.endsWith('/') ? `${cleanedUrl.href.slice(0, -1)}.json` : `${cleanedUrl.href}.json`;
+  // Construct the .json URL
+  const jsonUrl = url.endsWith('/') ? `${url.slice(0, -1)}.json` : `${url}.json`;
 
   console.log(`[RedditDownloader] Fetching JSON from: ${jsonUrl}`);
 
@@ -94,13 +39,6 @@ const _downloadFromReddit = async (url) => {
 
   if (!response.ok) {
     console.error(`[RedditDownloader] Failed to fetch JSON. Status: ${response.status}`);
-    return null;
-  }
-
-  // Check if the response is actually JSON before trying to parse it.
-  const contentType = response.headers.get('content-type');
-  if (!contentType || !contentType.includes('application/json')) {
-    console.error(`[RedditDownloader] Expected JSON response, but got ${contentType}`);
     return null;
   }
 

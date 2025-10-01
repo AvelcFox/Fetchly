@@ -38,4 +38,4 @@ const getHashtags = async (text) => {
 module.exports = {
     getHashtags,
     model
-}
+};
