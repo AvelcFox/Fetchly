@@ -1,7 +1,7 @@
 const fetch = require('node-fetch');
 const { config } = require('../config');
 const { downloadFromFa } = require('./fa-downloader');
-const { downloadFromTwitter } = require('./twitter-downloader');
+const { downloadWithYtDlp } = require('./yt-dlp-downloader');
 
 const downloadContent = async (url) => {
   try {
@@ -10,17 +10,18 @@ const downloadContent = async (url) => {
       return await _downloadFromReddit(url);
     }
     if (isFaUrl(url)) {
-        console.log(`[DownloaderService] Handling Fur Affinity URL: ${url}`);
-        const cookies = { a: config.FA_COOKIE_A, b: config.FA_COOKIE_B };
-        if (!cookies.a || !cookies.b) {
-            console.error('[DownloaderService] Fur Affinity cookies are not set in .env file.');
-            return null;
-        }
-        return await downloadFromFa(url, cookies);
+      console.log(`[DownloaderService] Handling Fur Affinity URL: ${url}`);
+      const cookies = { a: config.FA_COOKIE_A, b: config.FA_COOKIE_B };
+      if (!cookies.a || !cookies.b) {
+        console.error('[DownloaderService] Fur Affinity cookies are not set in .env file.');
+        return null;
+      }
+      return await downloadFromFa(url, cookies);
     }
     if (isTwitterUrl(url)) {
-        console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
-        return await downloadFromTwitter(url, config.NITTER_INSTANCE);
+      console.log(`[DownloaderService] Handling Twitter URL: ${url}`);
+      const video = await downloadWithYtDlp(url);
+      return video ? { text: '', media: [video] } : null;
     }
 
     console.warn(`[DownloaderService] Source not supported for URL: ${url}`);
@@ -116,20 +117,18 @@ const _downloadFromReddit = async (url) => {
   const text = post.title || null;
   const media = [];
 
-  // Case 1: Simple image or video post
-  if (post.post_hint === 'image' || post.post_hint === 'hosted:video') {
-    media.push({
-      type: post.post_hint === 'image' ? 'photo' : 'video',
-      url: post.url_overridden_by_dest,
-    });
+  // If it's a video, use yt-dlp for a more reliable download
+  if (post.is_video || post.post_hint === 'hosted:video') {
+    const video = await downloadWithYtDlp(cleanedUrl.href);
+    if (video) {
+      media.push(video);
+    }
   }
-  // Case 2: Reddit video with separate audio
-  else if (post.is_video && post.media?.reddit_video) {
-    // For simplicity, we'll take the video stream without audio.
-    // Merging with audio would require ffmpeg.
+  // Case 1: Simple image post
+  else if (post.post_hint === 'image') {
     media.push({
-      type: 'video',
-      url: post.media.reddit_video.fallback_url,
+      type: 'photo',
+      url: post.url_overridden_by_dest,
     });
   }
   // Case 3: Gallery post

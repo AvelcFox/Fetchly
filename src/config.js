@@ -12,6 +12,10 @@ const envSchema = z.object({
   FA_COOKIE_A: z.string().optional(),
   FA_COOKIE_B: z.string().optional(),
   NITTER_INSTANCE: z.string().optional().default('nitter.net'),
+  POST_DELAY_MS: z.preprocess(
+    (val) => (val ? parseInt(String(val), 10) : undefined),
+    z.number().int().positive().optional().default(2000)
+  ),
 });
 
 // We use safeParse to handle potential errors gracefully

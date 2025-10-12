@@ -3,6 +3,7 @@ const { OperatingMode, ProfileType } = require('../types/enums');
 const { message } = require('telegraf/filters');
 const { downloadContent } = require('../services/downloader');
 const { isSubscriptionActive } = require('../services/subscription');
+const { addToQueue } = require('../services/queue');
 const { getHashtags } = require('../services/gemini');
 const { translateText } = require('../services/translator');
 const fetch = require('node-fetch');
@@ -50,15 +51,53 @@ const downloadToBuffer = async (url) => {
 
 const linkHandler = async (ctx) => {
   if (!ctx.has(message('text')) || !ctx.state.user) return;
-  const urlEntity = ctx.message.entities?.find(e => e.type === 'url');
+  const urlEntity = ctx.message.entities?.find((e) => e.type === 'url');
   if (!urlEntity) return;
-  const url = ctx.message.text.substring(urlEntity.offset, urlEntity.offset + urlEntity.length);
-  const user = ctx.state.user;
-  await ctx.reply('Получил ссылку, начинаю обработку...');
 
+  const url = ctx.message.text.substring(
+    urlEntity.offset,
+    urlEntity.offset + urlEntity.length,
+  );
+  const user = ctx.state.user;
+
+  // Add the processing task to the queue
+  addToQueue(async () => {
+    try {
+      await processLink(ctx, user, url);
+    } catch (error) {
+      console.error(`[Queue] Error processing link ${url}:`, error);
+      // We don't notify the user here to avoid spamming in case of multiple failures.
+      // Failures are logged for the admin to review.
+    }
+  });
+
+  await ctx.reply('✅ Ссылка добавлена в очередь на обработку.');
+};
+
+const sendTelegramRequest = async (request) => {
+  try {
+    return await request();
+  } catch (error) {
+    if (error.response && error.response.error_code === 429) {
+      const retryAfter = error.response.parameters.retry_after;
+      if (retryAfter) {
+        console.warn(`[Telegram] Rate limited. Retrying after ${retryAfter} seconds.`);
+        await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
+        return await sendTelegramRequest(request); // Retry the request
+      }
+    }
+    // For other errors, or if retry_after is not provided, re-throw.
+    throw error;
+  }
+};
+
+const processLink = async (ctx, user, url) => {
   const content = await downloadContent(url);
   if (!content || (!content.text && content.media.length === 0)) {
-    return ctx.reply('Не удалось получить контент из этой ссылки.');
+    // No need to reply here as the user already got a confirmation.
+    // We log it for debugging purposes.
+    console.warn(`[LinkProcessor] No content found for URL: ${url}`);
+    return;
   }
 
   // Common logic for caption generation
@@ -81,43 +120,38 @@ const linkHandler = async (ctx) => {
   // --- Handle CHANNEL mode ---
   if (user.currentMode === OperatingMode.CHANNEL) {
     if (!publishSettings || !publishSettings.destinationChannelId) {
-      return ctx.reply('Канал для публикации не настроен. Пожалуйста, используйте /settings, чтобы указать его.');
+      console.error(`[LinkProcessor] Destination channel not configured for user ${user.id}`);
+      return;
     }
-    try {
-      let sentMessage;
-      if (content.media.length > 1) {
+
+    let sentMessage;
+    if (content.media.length > 1) {
         const mediaGroup = await Promise.all(content.media.map(async (m, i) => {
             const buffer = await downloadToBuffer(m.url);
             return buffer ? { type: m.type, media: { source: buffer }, caption: i === 0 ? caption.trim() : undefined, parse_mode: 'HTML' } : null;
         }));
         const validMedia = mediaGroup.filter(Boolean);
         if (validMedia.length > 0) {
-          sentMessage = (await ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, validMedia))[0];
-        } else {
-          return ctx.reply('Не удалось загрузить медиа для публикации.');
+            sentMessage = (await sendTelegramRequest(() => ctx.telegram.sendMediaGroup(publishSettings.destinationChannelId, validMedia)))[0];
         }
-      } else if (content.media.length === 1) {
+    } else if (content.media.length === 1) {
         const mediaItem = content.media[0];
         const buffer = await downloadToBuffer(mediaItem.url);
-        if (!buffer) return ctx.reply(`Не удалось загрузить медиа: ${mediaItem.url}`);
-        if (mediaItem.type === 'photo') {
-          sentMessage = await ctx.telegram.sendPhoto(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' });
-        } else {
-          sentMessage = await ctx.telegram.sendVideo(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' });
+        if (buffer) {
+            if (mediaItem.type === 'photo') {
+                sentMessage = await sendTelegramRequest(() => ctx.telegram.sendPhoto(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' }));
+            } else {
+                sentMessage = await sendTelegramRequest(() => ctx.telegram.sendVideo(publishSettings.destinationChannelId, { source: buffer }, { caption: caption.trim(), parse_mode: 'HTML' }));
+            }
         }
-      } else {
-        sentMessage = await ctx.telegram.sendMessage(publishSettings.destinationChannelId, caption.trim(), { parse_mode: 'HTML' });
-      }
-      await ctx.reply('✅ Пост успешно опубликован в вашем канале.');
-      if (publishSettings.postUncompressedInComments && content.media.length > 0) {
+    } else {
+        sentMessage = await sendTelegramRequest(() => ctx.telegram.sendMessage(publishSettings.destinationChannelId, caption.trim(), { parse_mode: 'HTML' }));
+    }
+
+    if (sentMessage && publishSettings.postUncompressedInComments && content.media.length > 0) {
         for (const mediaItem of content.media) {
-            await ctx.telegram.sendDocument(publishSettings.destinationChannelId, { url: mediaItem.url, filename: mediaItem.url.split('/').pop() }, { reply_parameters: { message_id: sentMessage.message_id } });
+            await sendTelegramRequest(() => ctx.telegram.sendDocument(publishSettings.destinationChannelId, { url: mediaItem.url, filename: mediaItem.url.split('/').pop() }, { reply_parameters: { message_id: sentMessage.message_id } }));
         }
-        await ctx.reply('✅ Несжатые версии отправлены.');
-      }
-    } catch (error) {
-      console.error('[LinkHandler] Error posting to channel:', error);
-      await ctx.reply('❌ Произошла ошибка при публикации в канал.');
     }
   } else { // --- Handle REPLY mode ---
     if (content.media.length > 0) {
